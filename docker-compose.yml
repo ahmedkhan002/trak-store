@@ -1,0 +1,86 @@
+version: '3.9'
+
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    command: ['--replSet', 'rs0', '--bind_ip_all']
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: >
+        mongosh --quiet --eval "
+          try { rs.status().ok } catch (e) { rs.initiate({_id:'rs0',members:[{_id:0,host:'mongo:27017'}]}).ok }
+        "
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/trak?replicaSet=rs0
+      MONGODB_USE_IN_MEMORY: 'false'
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-dev-jwt-access-secret-change-in-prod}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-dev-jwt-refresh-secret-change-in-prod}
+      ADMIN_JWT_ACCESS_SECRET: ${ADMIN_JWT_ACCESS_SECRET:-local-dev-admin-access-secret-change-in-prod}
+      ADMIN_JWT_REFRESH_SECRET: ${ADMIN_JWT_REFRESH_SECRET:-local-dev-admin-refresh-secret-change-in-prod}
+      WEBHOOK_HMAC_SECRET: ${WEBHOOK_HMAC_SECRET:-local-dev-webhook-hmac-secret-change-in-prod}
+      CORS_ALLOWED_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
+    ports:
+      - '4000:4000'
+    volumes:
+      - api_uploads:/app/apps/api/uploads
+
+  storefront:
+    build:
+      context: .
+      dockerfile: apps/storefront/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      API_INTERNAL_URL: http://api:4000/api/v1
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api/v1
+      NEXT_PUBLIC_SITE_URL: http://localhost:3001
+    ports:
+      - '3001:3001'
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      ADMIN_API_INTERNAL_URL: http://api:4000/api/v1
+      NEXT_PUBLIC_ADMIN_API_URL: http://localhost:4000/api/v1
+      NEXT_PUBLIC_ADMIN_BASE_PATH: /admin
+      NEXT_PUBLIC_STOREFRONT_URL: http://localhost:3001
+    ports:
+      - '3002:3002'
+
+volumes:
+  mongo_data:
+  api_uploads:

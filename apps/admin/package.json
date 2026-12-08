@@ -1,0 +1,42 @@
+{
+  "name": "@trak/admin",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3002 -H 0.0.0.0",
+    "build": "NODE_ENV=production next build",
+    "start": "next start -p 3002 -H 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5.0.1",
+    "@trak/shared": "*",
+    "lucide-react": "^0.475.0",
+    "next": "^15.1.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-hook-form": "^7.54.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.0.8",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^9.21.0",
+    "eslint-config-next": "^15.1.7",
+    "jsdom": "^31.0.1",
+    "tailwindcss": "^4.0.8",
+    "typescript": "^5.7.3",
+    "vitest": "^5.1.2"
+  }
+}

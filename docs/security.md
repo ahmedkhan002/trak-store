@@ -1,0 +1,60 @@
+# TRAK Security Architecture, OWASP Top 10 Mapping & Verification Report
+
+## 1. OWASP Top 10 (2021) Control Mapping
+
+| Category | Implemented Control | Primary Code Locations | Test / Evidence |
+| :--- | :--- | :--- | :--- |
+| **A01 — Broken Access Control** | Separate customer (`scope: 'customer'`) and admin (`scope: 'admin'`) JWT realms and secrets; role matrix `ROLE_PERMISSIONS` enforced on every admin endpoint; `DEMO_ADMIN` blocked from `/admin/demo/reset` and destructive routes (`403 INSUFFICIENT_ROLE`); per-user order/address ownership checks preventing ID-swapping. | `apps/api/src/middleware/auth.ts`, `apps/api/src/routes/orders.routes.ts`, `apps/api/src/routes/auth.routes.ts`, `apps/api/src/routes/admin/*.ts`, `packages/shared/src/constants.ts` | `apps/api/src/__tests__/security.test.ts` (cross-realm rejection, ID-swapping, Demo Admin reset `403`); `apps/api/src/__tests__/api.integration.test.ts` (6-role RBAC matrix); `apps/admin/e2e/admin.spec.ts` |
+| **A02 — Cryptographic Failures** | Passwords hashed with Argon2id (`@node-rs/argon2`); access/refresh JWTs signed with distinct secrets per realm; refresh tokens stored only as SHA-256 hashes (`tokenHash`); optional webhook signatures verified via HMAC-SHA256 `crypto.timingSafeEqual`; `Cache-Control: no-store` on sensitive API responses; HTTPS conditional `Secure; SameSite=None` on refresh cookies and `Strict-Transport-Security` header. | `apps/api/src/services/authService.ts`, `apps/api/src/services/adminAuthService.ts`, `apps/api/src/routes/webhooks.routes.ts`, `apps/api/src/app.ts` | `apps/api/src/__tests__/security.test.ts` (`HttpOnly`, `Path`, HTTPS `Secure; SameSite=None`, `Strict-Transport-Security`, tampered/expired JWT `401`); production header check on `:3000` |
+| **A03 — Injection (NoSQL & XSS)** | `express-mongo-sanitize` strips `$` and `.` keys across `req.body`, `req.query`, and `req.params`; strict Zod schema validation rejects object-typed fields; all email templates escape HTML special characters (`&`, `<`, `>`, `"`, `'`); JSON-LD `<script>` tags escape `<` as `\u003c`; per-request cryptographic nonce CSP prevents injected inline script execution. | `apps/api/src/app.ts`, `apps/api/src/middleware/validate.ts`, `apps/api/src/services/emailService.ts`, `apps/storefront/src/middleware.ts`, `apps/admin/src/middleware.ts` | `apps/api/src/__tests__/security.test.ts` (`$gt`/`$ne` injection blocked, XSS escaped in rendered email HTML); production header check for unique per-request CSP nonces |
+| **A04 — Insecure Design** | Atomic MongoDB stock decrement (`stock: { $gte: qty }`) and idempotency keys prevent double-spend or negative inventory on rapid retries; unpaid card reservations release stock automatically after expiry (`releaseExpiredReservations`); `PUBLIC_DEMO_MODE=true` hides privileged credentials from admin UI and exposes only read-focused Demo Admin one-click login; Owner-only reset rate-limited (`3 / 60s`). | `apps/api/src/services/orderService.ts`, `apps/api/src/routes/admin/ops.routes.ts`, `apps/admin/src/components/AdminLoginClient.tsx` | `apps/storefront/e2e/storefront.spec.ts` (double-click Add to Bag & mid-checkout failure recovery); `apps/api/src/__tests__/security.test.ts` (reservation expiry restoration, Owner reset 429) |
+| **A05 — Security Misconfiguration** | Strict per-request nonce CSP middleware on Storefront and Admin (`script-src 'self' 'nonce-...' 'strict-dynamic'`, `object-src 'none'`, `frame-ancestors 'self'`, `base-uri 'self'`, `form-action 'self'`); Helmet defaults + `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`; CORS allowlist; Admin `noindex, nofollow, noarchive` metadata, headers, and `/admin/robots.txt`; explicit `.gitignore` coverage for `.env*`. | `apps/storefront/src/middleware.ts`, `apps/admin/src/middleware.ts`, `apps/api/src/app.ts`, `.gitignore`, `.env.example` | Production HTTP `curl -sI` header inspection against `127.0.0.1:3000`; `apps/admin/e2e/admin.spec.ts`; SEO verification sweep |
+| **A06 — Vulnerable & Outdated Components** | Monorepo lockfile (`bun.lock`) audited with `bun audit`; TypeScript strict mode across all workspaces; zero `eval` or third-party runtime script dependencies unless explicitly configured (`NEXT_PUBLIC_GA_ID`). | `package.json`, `bun.lock`, `apps/*/package.json`, `packages/shared/package.json` | Section 2 below documents exact `bun audit` output and exposure analysis |
+| **A07 — Identification & Authentication Failures** | Scoped `HttpOnly` refresh cookies (`Path=/api/v1/auth` and `Path=/api/v1/admin/auth`); per-email failed-login lockout (`MAX_FAILED_LOGIN_ATTEMPTS`); refresh-token rotation with token-family revocation (`familyId`) on replay; rate limiting (`rl:<prefix>:<ip>` via TTL-anchored window) across login, reset, checkout, suggestions, and coupons; CSRF validation (`X-Requested-With`, `Origin`, `Referer`). | `apps/api/src/services/authService.ts`, `apps/api/src/services/adminAuthService.ts`, `apps/api/src/middleware/security.ts` | `apps/api/src/__tests__/security.test.ts` (cookie scoping, refresh replay wipes token family in both customer and admin realms, CSRF origin/referer block, 429 rate-limit verification) |
+| **A08 — Software & Data Integrity Failures** | Shared Zod contracts (`@trak/shared`) validate client and server payloads; Multer enforces `2 MB` max upload (`1 MB` for Demo Admin -> `403 DEMO_UPLOAD_LIMIT`, `>2 MB` -> `413 FILE_TOO_LARGE`); strict image magic-byte inspection rejects mismatched MIME uploads (`400 CORRUPT_IMAGE`); `1 MB` JSON limit rejects oversized payloads (`413 PAYLOAD_TOO_LARGE`). | `packages/shared/src/schemas.ts`, `apps/api/src/utils/upload.ts`, `apps/api/src/middleware/errorHandler.ts` | `apps/api/src/__tests__/security.test.ts` (HTML upload `400`, EXE/HTML bytes claiming `image/png` `400`, >2 MB `413`, Demo >1 MB `403`, >1 MB JSON `413`) |
+| **A09 — Security Logging & Monitoring Failures** | Structured JSON HTTP logging with correlation `requestId`; persisted `AuditLog` entries with before/after diffs (`diff` + `entityType` + `actorEmail`) on admin mutations; admin audit logs queryable with indexed filters; secrets and password fields excluded from logs and API responses. | `apps/api/src/utils/logger.ts`, `apps/api/src/models/AuditLog.ts`, `apps/api/src/routes/admin/*.ts` | `apps/api/src/__tests__/api.integration.test.ts` (audit diffs); `apps/admin/e2e/admin.spec.ts` (order transition + `/admin/audit-logs` verification) |
+| **A10 — Server-Side Request Forgery (SSRF)** | Storefront and Admin read data exclusively through internal Express endpoints (`API_INTERNAL_URL` / `/api/v1`); user-supplied upload bytes are inspected locally without fetching remote URLs; webhook and outbound integrations only target explicitly configured server environment URLs (`UPSTASH_REDIS_REST_URL`, `CLOUDINARY_CLOUD_NAME`, `REVALIDATE_SECRET`). | `apps/storefront/src/lib/serverApi.ts`, `apps/storefront/src/lib/api.ts`, `apps/admin/src/lib/api.ts`, `apps/api/src/utils/upload.ts` | `apps/storefront/e2e/storefront.spec.ts` asserts zero outbound requests to non-local hosts across full user journeys |
+
+---
+
+## 2. Dependency Audit Results (`bun audit` / `npm audit`)
+
+- **`npm audit`**: Failed with `ENOLOCK` across workspaces because dependencies are locked with `bun.lock` rather than `package-lock.json`.
+- **`bun audit` (measured directly against `bun.lock`)**: Reported **32 findings** (2 critical, 8 high, 21 moderate, 1 low) across 5 packages:
+  1. `vitest` (`5.1.2`, `3.2.7`), `@vitest/mocker`, and `tinypool@1.1.1` (devDependencies only): Path traversal / code injection / prototype pollution advisories in local test runners. **Mitigation**: Dev-only dependencies never shipped or executed in production servers (`next start` / `node dist/index.js`).
+  2. `postcss` (`8.5.34`, `8.4.31` via `next` and `@tailwindcss/postcss`): Build-time CSS tooling advisories (`sourceMappingURL` / stringifier). **Mitigation**: Executed only on trusted repository stylesheets during `next build`, never on untrusted runtime user CSS.
+  3. `nodemailer@6.10.1` (`apps/api` runtime dependency): Multiple advisories (e.g., `<=9.1.0` addressparser / raw message options). **Mitigation**: `apps/api` uses Nodemailer only when `SMTP_HOST` is explicitly supplied, constructs structured HTML/text fields internally with HTML-escaped template inputs (`renderEmailTemplate`), never accepts raw MIME `raw` payloads or arbitrary external attachments from users, and validates recipient addresses with Zod. Upgrade path: upgrade `nodemailer` to latest `^7.x`/`^10.x` in the API workspace when bumping major versions.
+  4. `zod` (`3.25.76`, `4.6.7`): Memory exhaustion advisory on oversized constrained collections (`<4.6.6`, transitive `chromium-bidi` / direct `^3.24.2`). **Mitigation**: Express enforces `1 MB` JSON body limits (`413 PAYLOAD_TOO_LARGE`) and `100 KB` query/schema bounds before Zod parsing.
+
+---
+
+## 3. Secrets & Environment Hygiene
+
+- **Git ignore verification**: `/.gitignore` ignores `.env`, `.env.local`, `.env.*.local`, `*.log`, and `apps/api/uploads/*` (preserving `.gitkeep`). No `.env` file exists in the repository working tree.
+- **Example env verification**: `/.env.example` and `/apps/storefront/.env.example` contain only empty keys or local loopback defaults (`http://localhost:3000`, `PUBLIC_DEMO_MODE=true`) and zero real credentials.
+- **Working-tree scan**: Regex scan across source files for secret prefixes (`sk_live_`, `sk_test_`, `ghp_`, `AKIA`, `BEGIN RSA/EC/OPENSSH PRIVATE KEY`) returned zero real secrets (`NO_REAL_SECRETS_FOUND`).
+- **Environment note**: `gitleaks`, `trufflehog`, and a `.git` history directory are not present in this container; full commit-history scanning was not possible here. Command to run locally when a full clone with Git history is available:
+  ```bash
+  gitleaks detect --source . --verbose
+  ```
+
+---
+
+## 4. Verified Production HTTP Headers & Cookie Posture (`http://127.0.0.1:3000`)
+
+Measured directly against the compiled production gateway (`next start` + `node dist/index.js`):
+
+- **Storefront (`/`) & Storefront private (`/cart`)**:
+  - `content-security-policy`: `default-src 'self'; script-src 'self' 'nonce-<random-16-byte-base64>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'`
+  - `strict-transport-security`: `max-age=31536000; includeSubDomains`
+  - `x-content-type-options`: `nosniff`
+  - `x-frame-options`: `SAMEORIGIN`
+  - `referrer-policy`: `strict-origin-when-cross-origin`
+  - `permissions-policy`: `camera=(), microphone=(), geolocation=()`
+  - `x-robots-tag` on `/cart`, `/checkout`, `/account`, `/track`, `/order-confirmation/*`, `/search`: `noindex, nofollow, noarchive` (or `noindex, follow` on `/search`)
+- **Admin (`/admin/login`)**:
+  - Same per-request cryptographic nonce CSP (`x-nonce`), `strict-transport-security`, `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, `referrer-policy: strict-origin-when-cross-origin`, `permissions-policy: camera=(), microphone=(), geolocation=()`
+  - `x-robots-tag`: `noindex, nofollow, noarchive` and `/admin/robots.txt` (`User-Agent: *` / `Disallow: /`)
+- **API (`/api/v1/health`, `/api/v1/admin/*`, auth cookies)**:
+  - Helmet security headers (`x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, `strict-transport-security: max-age=31536000; includeSubDomains`, `referrer-policy: strict-origin-when-cross-origin`, `cross-origin-opener-policy: same-origin`)
+  - Refresh cookies: Customer cookie `trak_refresh` scoped strictly to `Path=/api/v1/auth` with `HttpOnly`; Admin cookie `trak_admin_refresh` scoped strictly to `Path=/api/v1/admin/auth` with `HttpOnly`. Under HTTPS (`req.secure` / `X-Forwarded-Proto: https`), both automatically emit `Secure; SameSite=None` (under local HTTP localhost, `SameSite=Lax` so non-TLS browser tests persist cookies).

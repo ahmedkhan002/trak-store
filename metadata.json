@@ -1,0 +1,5 @@
+{
+  "name": "TRAK — Editorial Footwear Exhibition & Commerce Platform",
+  "description": "Portfolio full-stack e-commerce platform for TRAK footwear with an editorial Next.js storefront, RBAC admin portal, and transactional Express + MongoDB API.",
+  "requestFramePermissions": []
+}

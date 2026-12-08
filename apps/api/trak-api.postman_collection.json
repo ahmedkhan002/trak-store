@@ -1,0 +1,204 @@
+{
+  "info": {
+    "name": "TRAK Footwear API v1",
+    "_postman_id": "8e3b7e20-6f44-4d89-9a0f-7a8e01f2c001",
+    "description": "Portfolio REST API collection for the TRAK Footwear Exhibition Storefront and Admin Portal. Demo project: simulated PKR payments and Pakistan courier rates only.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000/api/v1" },
+    { "key": "customerToken", "value": "" },
+    { "key": "adminToken", "value": "" },
+    { "key": "guestSession", "value": "guest-demo-session-1" },
+    { "key": "orderNumber", "value": "TRK-2026-1001" }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/health" }
+        },
+        {
+          "name": "Readiness Check",
+          "request": { "method": "GET", "url": "{{baseUrl}}/ready" }
+        },
+        {
+          "name": "OpenAPI YAML Spec",
+          "request": { "method": "GET", "url": "{{baseUrl}}/openapi.yaml" }
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Customer Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"ayesha@trak.demo\",\n  \"password\": \"TrakUser2026!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Customer Refresh",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-Requested-With", "value": "trak-client" }],
+            "url": "{{baseUrl}}/auth/refresh"
+          }
+        },
+        {
+          "name": "Customer Profile",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog & CMS",
+      "item": [
+        {
+          "name": "List Products (Filtered)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products?sort=featured&page=1&limit=12"
+          }
+        },
+        {
+          "name": "Search Suggestions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products/suggestions?q=apex"
+          }
+        },
+        {
+          "name": "Product Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/products/trak-karachi-apex-high"
+          }
+        },
+        {
+          "name": "Collections",
+          "request": { "method": "GET", "url": "{{baseUrl}}/collections" }
+        },
+        {
+          "name": "Categories",
+          "request": { "method": "GET", "url": "{{baseUrl}}/categories" }
+        },
+        {
+          "name": "Drops",
+          "request": { "method": "GET", "url": "{{baseUrl}}/drops" }
+        },
+        {
+          "name": "Global CMS",
+          "request": { "method": "GET", "url": "{{baseUrl}}/cms" }
+        }
+      ]
+    },
+    {
+      "name": "Cart, Checkout & Orders",
+      "item": [
+        {
+          "name": "Get Guest Cart",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-Guest-Session", "value": "{{guestSession}}" }],
+            "url": "{{baseUrl}}/cart"
+          }
+        },
+        {
+          "name": "Validate Coupon",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"TRAK10\",\n  \"subtotalPaisa\": 1899900,\n  \"city\": \"Karachi\"\n}"
+            },
+            "url": "{{baseUrl}}/coupons/validate"
+          }
+        },
+        {
+          "name": "Shipping Quote",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/shipping/quote?city=Lahore&subtotalPaisa=1200000"
+          }
+        },
+        {
+          "name": "Track Order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/orders/track/{{orderNumber}}"
+          }
+        },
+        {
+          "name": "Customer Order Detail",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{customerToken}}" }],
+            "url": "{{baseUrl}}/orders/{{orderNumber}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin RBAC",
+      "item": [
+        {
+          "name": "Admin Demo Login",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/auth/demo-login"
+          }
+        },
+        {
+          "name": "Admin Owner Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"owner@trak.demo\",\n  \"password\": \"TrakAdmin2026!\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/auth/login"
+          }
+        },
+        {
+          "name": "Admin Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/dashboard"
+          }
+        },
+        {
+          "name": "Admin Stock Movements",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/inventory/movements"
+          }
+        },
+        {
+          "name": "Admin Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/admin/audit-logs"
+          }
+        }
+      ]
+    }
+  ]
+}
